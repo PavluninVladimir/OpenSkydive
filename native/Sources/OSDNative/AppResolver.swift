@@ -155,15 +155,18 @@ enum AppResolver {
     /// location LaunchServices opens for its bundle id, else one with a window (InstancePick).
     private static func pick(_ apps: [NSRunningApplication]) -> NSRunningApplication? {
         if apps.count < 2 { return apps.first }
+        let trusted = AXIsProcessTrusted()
         let candidates = apps.map { app in
-            InstanceCandidate(
+            let axMain = trusted ? AXHelpers.mainWindowID(pid: app.processIdentifier) : nil
+            return InstanceCandidate(
                 pid: app.processIdentifier,
                 regular: app.activationPolicy == .regular,
-                hasWindow: mainWindow(pid: app.processIdentifier) != nil,
+                hasWindow: mainWindow(pid: app.processIdentifier, axMain: axMain) != nil,
                 hidden: app.isHidden,
                 registered: app.bundleIdentifier.map {
                     InstancePick.sameBundle(app.bundleURL, NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0))
-                } ?? false
+                } ?? false,
+                hasAXWindow: axMain != nil
             )
         }
         return InstancePick.best(candidates).map { apps[$0] }
@@ -197,11 +200,15 @@ enum AppResolver {
     /// (the one `ax` dumps and typing reaches) when that is on screen, else its frontmost normal
     /// window. Another document in front in the window list must not take frames, keys or clicks.
     static func mainWindow(pid: pid_t) -> WindowInfo? {
+        let axMain = AXIsProcessTrusted() ? AXHelpers.mainWindowID(pid: pid) : nil
+        return mainWindow(pid: pid, axMain: axMain)
+    }
+
+    private static func mainWindow(pid: pid_t, axMain: CGWindowID?) -> WindowInfo? {
         guard let list = CGWindowListCopyWindowInfo([.excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
             return nil
         }
         let screenWidths = Set(NSScreen.screens.map { Int($0.frame.width.rounded()) })
-        let axMain = AXIsProcessTrusted() ? AXHelpers.mainWindowID(pid: pid) : nil
         var infos: [WindowInfo] = []
         var candidates: [WindowCandidate] = []
         var strip = StageStrip(pid: pid)

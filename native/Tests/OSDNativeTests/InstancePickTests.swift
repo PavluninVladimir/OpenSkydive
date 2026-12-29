@@ -74,3 +74,27 @@ final class InstancePickRegisteredTests: XCTestCase {
         XCTAssertFalse(InstancePick.sameBundle(nil, URL(fileURLWithPath: "/Applications/A.app")))
     }
 }
+
+final class InstancePickAccessibilityTests: XCTestCase {
+    func testAccessibleChromeBeatsHeadlessSurfaceInEitherOrder() {
+        let headless = InstanceCandidate(pid: 1, regular: true, hasWindow: true, registered: true)
+        let browser = InstanceCandidate(pid: 2, regular: true, hasWindow: true, registered: true, hasAXWindow: true)
+        XCTAssertEqual(InstancePick.best([headless, browser]), 1)
+        XCTAssertEqual(InstancePick.best([browser, headless]), 0)
+    }
+
+    func testAccessibilityDoesNotOverrideRegisteredCopyOrActivationPolicy() {
+        let registered = InstanceCandidate(pid: 1, regular: true, hasWindow: false, registered: true)
+        let other = InstanceCandidate(pid: 2, regular: true, hasWindow: true, hasAXWindow: true)
+        let helper = InstanceCandidate(pid: 3, regular: false, hasWindow: true, registered: true, hasAXWindow: true)
+        XCTAssertEqual(InstancePick.best([other, registered]), 1)
+        XCTAssertEqual(InstancePick.best([helper, other]), 1)
+    }
+
+    func testNoAccessibilityWindowPreservesVisibilityAndOrder() {
+        let hidden = InstanceCandidate(pid: 1, regular: true, hasWindow: true, hidden: true)
+        let first = InstanceCandidate(pid: 2, regular: true, hasWindow: true)
+        let second = InstanceCandidate(pid: 3, regular: true, hasWindow: true)
+        XCTAssertEqual(InstancePick.best([hidden, first, second]), 1)
+    }
+}

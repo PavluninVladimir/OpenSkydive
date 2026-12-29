@@ -6,19 +6,23 @@ import Foundation
 /// a tool started) beside the one the user installed. The order NSWorkspace lists them in is
 /// arbitrary. The user means the one with a Dock icon at the location LaunchServices opens for that
 /// bundle id, so candidates rank by: regular activation policy, then that registered copy, then an
-/// on-screen window, then not hidden, then list order.
+/// accessible window, then a window reported by Core Graphics, then visibility and list order.
 public struct InstanceCandidate: Equatable {
     public let pid: Int32
     public let regular: Bool
     public let hasWindow: Bool
+    /// Accessibility returned a main or focused window ID for this process.
+    public let hasAXWindow: Bool
     public let hidden: Bool
     /// The process runs the copy LaunchServices resolves for its bundle id.
     public let registered: Bool
 
-    public init(pid: Int32, regular: Bool, hasWindow: Bool, hidden: Bool = false, registered: Bool = false) {
+    public init(pid: Int32, regular: Bool, hasWindow: Bool, hidden: Bool = false,
+                registered: Bool = false, hasAXWindow: Bool = false) {
         self.pid = pid
         self.regular = regular
         self.hasWindow = hasWindow
+        self.hasAXWindow = hasAXWindow
         self.hidden = hidden
         self.registered = registered
     }
@@ -30,7 +34,9 @@ public enum InstancePick {
         var bestIndex: Int?
         var bestScore = -1
         for (i, c) in candidates.enumerated() {
-            let score = (c.regular ? 8 : 0) + (c.registered ? 4 : 0) + (c.hasWindow ? 2 : 0) + (c.hidden ? 0 : 1)
+            // Headless Chrome can own a Core Graphics surface alongside the user's browser.
+            let windowScore = c.hasWindow ? (c.hasAXWindow ? 4 : 2) : 0
+            let score = (c.regular ? 16 : 0) + (c.registered ? 8 : 0) + windowScore + (c.hidden ? 0 : 1)
             if score > bestScore {
                 bestScore = score
                 bestIndex = i
